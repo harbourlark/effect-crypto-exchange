@@ -151,13 +151,13 @@ const safeAccount = hl.getAccount(wallet).pipe(
 | Exchange | ID | Siebly SDK | GitHub Repository |
 | --- | --- | --- | --- |
 | Hyperliquid | `hyperliquid` | `@siebly/hyperliquid-api` | [sieblyio/hyperliquid-api](https://github.com/sieblyio/hyperliquid-api) |
-| Binance | `binance` | `binance` | [sieblyio/binance](https://github.com/sieblyio/binance) |
-| Bybit | `bybit` | `bybit-api` | [sieblyio/bybit-api](https://github.com/sieblyio/bybit-api) |
-| OKX | `okx` | `okx-api` | [sieblyio/okx-api](https://github.com/sieblyio/okx-api) |
-| Bitget | `bitget` | `bitget-api` | [sieblyio/bitget-api](https://github.com/sieblyio/bitget-api) |
-| KuCoin | `kucoin` | `kucoin-api` | [sieblyio/kucoin-api](https://github.com/sieblyio/kucoin-api) |
-| Gate.io | `gateio` | `gateio-api` | [sieblyio/gateio-api](https://github.com/sieblyio/gateio-api) |
-| Coinbase | `coinbase` | `coinbase-api` | [sieblyio/coinbase-api](https://github.com/sieblyio/coinbase-api) |
+| Binance | `binance` | `binance` | [tiagosiebler/binance](https://github.com/tiagosiebler/binance) |
+| Bybit | `bybit` | `bybit-api` | [tiagosiebler/bybit-api](https://github.com/tiagosiebler/bybit-api) |
+| OKX | `okx` | `okx-api` | [tiagosiebler/okx-api](https://github.com/tiagosiebler/okx-api) |
+| Bitget | `bitget` | `bitget-api` | [tiagosiebler/bitget-api](https://github.com/tiagosiebler/bitget-api) |
+| KuCoin | `kucoin` | `kucoin-api` | [tiagosiebler/kucoin-api](https://github.com/tiagosiebler/kucoin-api) |
+| Gate.io | `gateio` | `gateio-api` | [tiagosiebler/gateio-api](https://github.com/tiagosiebler/gateio-api) |
+| Coinbase | `coinbase` | `coinbase-api` | [tiagosiebler/coinbase-api](https://github.com/tiagosiebler/coinbase-api) |
 | Kraken | `kraken` | `@siebly/kraken-api` | [sieblyio/kraken-api](https://github.com/sieblyio/kraken-api) |
 | HTX | `htx` | `@siebly/htx-api` | [sieblyio/htx-api](https://github.com/sieblyio/htx-api) |
 
