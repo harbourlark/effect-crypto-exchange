@@ -14,30 +14,45 @@ import {
   Schedule,
   Stream,
 } from 'effect';
-import { ExchangeRequestError, InvalidAddressError } from './errors.js';
+import {
+  ExchangeRequestError,
+  InvalidAddressError,
+  UnsupportedExchangeError,
+  ValidationError,
+} from './errors.js';
 import {
   EXCHANGE_INFOS,
   fetchHyperliquidAccount,
   fetchHyperliquidCandles,
   fetchHyperliquidPerps,
   fetchOrderBook,
-  normalizeBase,
   round,
 } from './exchanges.js';
 import {
-  ALL_EXCHANGES,
-  type Candle,
-  type ComparePricesOptions,
-  type ComparePricesResult,
-  type ExchangeFailure,
-  type ExchangeId,
-  type ExchangeInfo,
-  type ExchangeTicker,
-  type HyperliquidAccount,
-  type HyperliquidPerp,
-  type MidPriceTick,
-  type MidPriceUpdate,
-  type NormalizedOrderBook,
+  validateCandleInterval,
+  validateCoinList,
+  validateDepth,
+  validateEvmAddress,
+  validateExchangeId,
+  validateExchangeList,
+  validateLimit,
+  validateRetries,
+  validateSymbol,
+  validateTimeoutMs,
+} from './validation.js';
+import type {
+  Candle,
+  ComparePricesOptions,
+  ComparePricesResult,
+  ExchangeFailure,
+  ExchangeId,
+  ExchangeInfo,
+  ExchangeTicker,
+  HyperliquidAccount,
+  HyperliquidPerp,
+  MidPriceTick,
+  MidPriceUpdate,
+  NormalizedOrderBook,
 } from './types.js';
 
 const quietLogger: DefaultLogger = {
@@ -56,11 +71,14 @@ export interface ExchangeMarketServiceShape {
     exchange: ExchangeId,
     symbol: string,
     depth?: number,
-  ) => Effect.Effect<NormalizedOrderBook, ExchangeRequestError>;
+  ) => Effect.Effect<
+    NormalizedOrderBook,
+    ExchangeRequestError | UnsupportedExchangeError | ValidationError
+  >;
   readonly comparePrices: (
     symbol: string,
     options?: ComparePricesOptions,
-  ) => Effect.Effect<ComparePricesResult>;
+  ) => Effect.Effect<ComparePricesResult, UnsupportedExchangeError | ValidationError>;
 }
 
 export class ExchangeMarketService extends Context.Service<
@@ -71,18 +89,18 @@ export class ExchangeMarketService extends Context.Service<
 export interface HyperliquidServiceShape {
   readonly getPerps: (
     coins?: ReadonlyArray<string>,
-  ) => Effect.Effect<ReadonlyArray<HyperliquidPerp>, ExchangeRequestError>;
+  ) => Effect.Effect<ReadonlyArray<HyperliquidPerp>, ExchangeRequestError | ValidationError>;
   readonly getCandles: (
     coin: string,
     interval?: CandleInterval,
     limit?: number,
-  ) => Effect.Effect<ReadonlyArray<Candle>, ExchangeRequestError>;
+  ) => Effect.Effect<ReadonlyArray<Candle>, ExchangeRequestError | ValidationError>;
   readonly getAccount: (
     wallet: string,
   ) => Effect.Effect<HyperliquidAccount, InvalidAddressError | ExchangeRequestError>;
   readonly streamMids: (
     coins?: ReadonlyArray<string>,
-  ) => Stream.Stream<MidPriceTick, ExchangeRequestError>;
+  ) => Stream.Stream<MidPriceTick, ExchangeRequestError | ValidationError>;
 }
 
 export class HyperliquidService extends Context.Service<
@@ -90,10 +108,10 @@ export class HyperliquidService extends Context.Service<
   HyperliquidServiceShape
 >()('HyperliquidService') {}
 
-const getOrderBookEffect = (
+const getValidatedOrderBookEffect = (
   exchange: ExchangeId,
   symbol: string,
-  depth = 10,
+  depth: number,
 ): Effect.Effect<NormalizedOrderBook, ExchangeRequestError> =>
   Effect.tryPromise({
     try: () => fetchOrderBook(exchange, symbol, depth),
@@ -111,22 +129,87 @@ export const ExchangeMarketServiceLive: Layer.Layer<ExchangeMarketService> = Lay
   {
     listExchanges: () => EXCHANGE_INFOS,
 
-    getOrderBook: getOrderBookEffect,
+    getOrderBook: (rawExchange, rawSymbol, rawDepth = 10) =>
+      Effect.gen(function* () {
+        const exchange = yield* Effect.try({
+          try: () => validateExchangeId(rawExchange),
+          catch: (err) =>
+            err instanceof UnsupportedExchangeError
+              ? err
+              : new UnsupportedExchangeError({ exchange: String(rawExchange) }),
+        });
+        const symbol = yield* Effect.try({
+          try: () => validateSymbol(rawSymbol, 'symbol'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'symbol',
+                  value: rawSymbol,
+                  message: toErrorMessage(err),
+                }),
+        });
+        const depth = yield* Effect.try({
+          try: () => validateDepth(rawDepth, 'depth'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'depth',
+                  value: rawDepth,
+                  message: toErrorMessage(err),
+                }),
+        });
+        return yield* getValidatedOrderBookEffect(exchange, symbol, depth);
+      }),
 
     comparePrices: (rawSymbol, options = {}) =>
       Effect.gen(function* () {
-        const symbol = normalizeBase(rawSymbol);
-        const targets =
-          options.exchanges && options.exchanges.length > 0
-            ? options.exchanges
-            : ALL_EXCHANGES;
-        const timeoutMs = options.timeoutMs ?? 10_000;
-        const retries = options.retries ?? 1;
+        const symbol = yield* Effect.try({
+          try: () => validateSymbol(rawSymbol, 'symbol'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'symbol',
+                  value: rawSymbol,
+                  message: toErrorMessage(err),
+                }),
+        });
+        const targets = yield* Effect.try({
+          try: () => validateExchangeList(options.exchanges),
+          catch: (err) =>
+            err instanceof UnsupportedExchangeError
+              ? err
+              : new UnsupportedExchangeError({ exchange: String(options.exchanges) }),
+        });
+        const timeoutMs = yield* Effect.try({
+          try: () => validateTimeoutMs(options.timeoutMs ?? 10_000, 'timeoutMs'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'timeoutMs',
+                  value: options.timeoutMs,
+                  message: toErrorMessage(err),
+                }),
+        });
+        const retries = yield* Effect.try({
+          try: () => validateRetries(options.retries ?? 1, 'retries'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'retries',
+                  value: options.retries,
+                  message: toErrorMessage(err),
+                }),
+        });
 
         const outcomes = yield* Effect.all(
           targets.map((exchange) => {
             const withTimeout: Effect.Effect<NormalizedOrderBook, ExchangeRequestError> =
-              getOrderBookEffect(exchange, symbol, 5).pipe(
+              getValidatedOrderBookEffect(exchange, symbol, 5).pipe(
                 Effect.timeoutOrElse({
                   duration: Duration.millis(timeoutMs),
                   orElse: () =>
@@ -218,39 +301,90 @@ export const ExchangeMarketServiceLive: Layer.Layer<ExchangeMarketService> = Lay
 export const HyperliquidServiceLive: Layer.Layer<HyperliquidService> = Layer.succeed(
   HyperliquidService,
   {
-    getPerps: (coins = ['BTC', 'ETH', 'SOL', 'HYPE']) =>
-      Effect.tryPromise({
-        try: () => fetchHyperliquidPerps(coins),
-        catch: (cause) =>
-          new ExchangeRequestError({
-            exchange: 'hyperliquid',
-            operation: 'getPerps',
-            message: toErrorMessage(cause),
-            cause,
-          }),
+    getPerps: (rawCoins = ['BTC', 'ETH', 'SOL', 'HYPE']) =>
+      Effect.gen(function* () {
+        const coins = yield* Effect.try({
+          try: () => validateCoinList(rawCoins, 'coins'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'coins',
+                  value: rawCoins,
+                  message: toErrorMessage(err),
+                }),
+        });
+        return yield* Effect.tryPromise({
+          try: () => fetchHyperliquidPerps(coins),
+          catch: (cause) =>
+            new ExchangeRequestError({
+              exchange: 'hyperliquid',
+              operation: 'getPerps',
+              message: toErrorMessage(cause),
+              cause,
+            }),
+        });
       }),
 
-    getCandles: (coin, interval = '1h', limit = 24) =>
-      Effect.tryPromise({
-        try: () => fetchHyperliquidCandles(coin, interval, limit),
-        catch: (cause) =>
-          new ExchangeRequestError({
-            exchange: 'hyperliquid',
-            operation: 'getCandles',
-            message: toErrorMessage(cause),
-            cause,
-          }),
+    getCandles: (rawCoin, rawInterval = '1h', rawLimit = 24) =>
+      Effect.gen(function* () {
+        const coin = yield* Effect.try({
+          try: () => validateSymbol(rawCoin, 'coin'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'coin',
+                  value: rawCoin,
+                  message: toErrorMessage(err),
+                }),
+        });
+        const interval = yield* Effect.try({
+          try: () => validateCandleInterval(rawInterval, 'interval'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'interval',
+                  value: rawInterval,
+                  message: toErrorMessage(err),
+                }),
+        });
+        const limit = yield* Effect.try({
+          try: () => validateLimit(rawLimit, 'limit'),
+          catch: (err) =>
+            err instanceof ValidationError
+              ? err
+              : new ValidationError({
+                  field: 'limit',
+                  value: rawLimit,
+                  message: toErrorMessage(err),
+                }),
+        });
+        return yield* Effect.tryPromise({
+          try: () => fetchHyperliquidCandles(coin, interval, limit),
+          catch: (cause) =>
+            new ExchangeRequestError({
+              exchange: 'hyperliquid',
+              operation: 'getCandles',
+              message: toErrorMessage(cause),
+              cause,
+            }),
+        });
       }),
 
     getAccount: (wallet) =>
       Effect.gen(function* () {
-        const cleaned = wallet.trim();
-        if (!/^0x[a-fA-F0-9]{40}$/.test(cleaned)) {
-          return yield* new InvalidAddressError({
-            address: wallet,
-            message: 'Address must be a 42-character 0x EVM address',
-          });
-        }
+        const cleaned = yield* Effect.try({
+          try: () => validateEvmAddress(wallet),
+          catch: (err) =>
+            err instanceof InvalidAddressError
+              ? err
+              : new InvalidAddressError({
+                  address: wallet,
+                  message: 'Address must be a 42-character 0x EVM address',
+                }),
+        });
         return yield* Effect.tryPromise({
           try: () => fetchHyperliquidAccount(cleaned),
           catch: (cause) =>
@@ -263,8 +397,28 @@ export const HyperliquidServiceLive: Layer.Layer<HyperliquidService> = Layer.suc
         });
       }),
 
-    streamMids: (coins = ['BTC', 'ETH', 'SOL', 'HYPE']) => {
-      const wanted = coins.map((c) => normalizeBase(c)).filter((c) => c.length > 0);
+    streamMids: (rawCoins = ['BTC', 'ETH', 'SOL', 'HYPE']) => {
+      let wanted: ReadonlyArray<string>;
+      try {
+        wanted = validateCoinList(rawCoins, 'coins');
+        if (wanted.length === 0) {
+          throw new ValidationError({
+            field: 'coins',
+            value: rawCoins,
+            message: 'coins must contain at least one symbol',
+          });
+        }
+      } catch (err) {
+        return Stream.fail(
+          err instanceof ValidationError
+            ? err
+            : new ValidationError({
+                field: 'coins',
+                value: rawCoins,
+                message: toErrorMessage(err),
+              }),
+        );
+      }
 
       return Stream.callback<MidPriceTick, ExchangeRequestError>(
         Effect.fnUntraced(function* (queue) {
