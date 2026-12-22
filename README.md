@@ -1,6 +1,7 @@
 # effect-crypto-exchange
 
 [![CI](https://github.com/harbourlark/effect-crypto-exchange/actions/workflows/ci.yml/badge.svg)](https://github.com/harbourlark/effect-crypto-exchange/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/effect-crypto-exchange.svg)](https://www.npmjs.com/package/effect-crypto-exchange)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org)
 [![Effect](https://img.shields.io/badge/Effect-v4-000000.svg)](https://effect.website)
