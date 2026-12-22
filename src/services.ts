@@ -54,6 +54,16 @@ import type {
   MidPriceUpdate,
   NormalizedOrderBook,
 } from './types.js';
+import {
+  computeOrderBookImbalance,
+  rankHyperliquidFundingExtremes,
+  summariseCandles,
+  summariseCrossExchangeSpread,
+  type CandleRangeSummary,
+  type CrossExchangeSpreadSummary,
+  type HyperliquidFundingExtremes,
+  type OrderBookImbalance,
+} from './analytics.js';
 
 const quietLogger: DefaultLogger = {
   trace: () => {},
@@ -107,6 +117,28 @@ export class HyperliquidService extends Context.Service<
   HyperliquidService,
   HyperliquidServiceShape
 >()('HyperliquidService') {}
+
+export interface MarketAnalyticsServiceShape {
+  readonly imbalance: (
+    book: NormalizedOrderBook,
+    levels?: number,
+  ) => Effect.Effect<OrderBookImbalance>;
+  readonly spreadSummary: (
+    result: ComparePricesResult,
+  ) => Effect.Effect<CrossExchangeSpreadSummary>;
+  readonly candleSummary: (
+    candles: ReadonlyArray<Candle>,
+  ) => Effect.Effect<CandleRangeSummary>;
+  readonly fundingExtremes: (
+    perps: ReadonlyArray<HyperliquidPerp>,
+    topN?: number,
+  ) => Effect.Effect<HyperliquidFundingExtremes>;
+}
+
+export class MarketAnalyticsService extends Context.Service<
+  MarketAnalyticsService,
+  MarketAnalyticsServiceShape
+>()('MarketAnalyticsService') {}
 
 const getValidatedOrderBookEffect = (
   exchange: ExchangeId,
@@ -476,5 +508,21 @@ export const HyperliquidServiceLive: Layer.Layer<HyperliquidService> = Layer.suc
   },
 );
 
-export const CryptoExchangeLive: Layer.Layer<ExchangeMarketService | HyperliquidService> =
-  Layer.merge(ExchangeMarketServiceLive, HyperliquidServiceLive);
+export const MarketAnalyticsServiceLive: Layer.Layer<MarketAnalyticsService> = Layer.succeed(
+  MarketAnalyticsService,
+  {
+    imbalance: (book, levels) => Effect.sync(() => computeOrderBookImbalance(book, levels)),
+    spreadSummary: (result) => Effect.sync(() => summariseCrossExchangeSpread(result)),
+    candleSummary: (candles) => Effect.sync(() => summariseCandles(candles)),
+    fundingExtremes: (perps, topN) =>
+      Effect.sync(() => rankHyperliquidFundingExtremes(perps, topN)),
+  },
+);
+
+export const CryptoExchangeLive: Layer.Layer<
+  ExchangeMarketService | HyperliquidService | MarketAnalyticsService
+> = Layer.mergeAll(
+  ExchangeMarketServiceLive,
+  HyperliquidServiceLive,
+  MarketAnalyticsServiceLive,
+);

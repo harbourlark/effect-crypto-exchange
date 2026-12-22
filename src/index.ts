@@ -4,9 +4,23 @@ export {
   ExchangeMarketServiceLive,
   HyperliquidService,
   HyperliquidServiceLive,
+  MarketAnalyticsService,
+  MarketAnalyticsServiceLive,
   type ExchangeMarketServiceShape,
   type HyperliquidServiceShape,
+  type MarketAnalyticsServiceShape,
 } from './services.js';
+export {
+  computeOrderBookImbalance,
+  rankHyperliquidFundingExtremes,
+  summariseCandles,
+  summariseCrossExchangeSpread,
+  type CandleRangeSummary,
+  type CrossExchangeSpreadSummary,
+  type HyperliquidFundingExtremes,
+  type ImbalanceBias,
+  type OrderBookImbalance,
+} from './analytics.js';
 export {
   clearClientCache,
   getHyperliquidClient,

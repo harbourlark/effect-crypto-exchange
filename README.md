@@ -146,6 +146,48 @@ const safeAccount = hl.getAccount(wallet).pipe(
 );
 ```
 
+## Zero-network analytics and `MarketAnalyticsService`
+
+Pure market analytics helpers are available from the `effect-crypto-exchange/analytics` subpath (and re-exported from the root entrypoint), and wrapped in the Effect v4 `MarketAnalyticsService` layer included in `CryptoExchangeLive`:
+
+```ts
+import { Effect } from 'effect';
+import {
+  CryptoExchangeLive,
+  ExchangeMarketService,
+  HyperliquidService,
+  MarketAnalyticsService,
+} from 'effect-crypto-exchange';
+
+const program = Effect.gen(function* () {
+  const market = yield* ExchangeMarketService;
+  const hl = yield* HyperliquidService;
+  const analytics = yield* MarketAnalyticsService;
+
+  const [prices, book, candles, perps] = yield* Effect.all([
+    market.comparePrices('BTC'),
+    market.getOrderBook('hyperliquid', 'ETH', 10),
+    hl.getCandles('BTC', '1h', 24),
+    hl.getPerps(['BTC', 'ETH', 'SOL', 'HYPE']),
+  ]);
+
+  const spread = yield* analytics.spreadSummary(prices);
+  const imbalance = yield* analytics.imbalance(book, 5);
+  const range = yield* analytics.candleSummary(candles);
+  const funding = yield* analytics.fundingExtremes(perps, 2);
+
+  return { spread, imbalance, range, funding };
+});
+
+await Effect.runPromise(program.pipe(Effect.provide(CryptoExchangeLive)));
+```
+
+Run the deterministic zero-network unit tests (no API keys or network calls required):
+
+```bash
+npm test
+```
+
 ## Supported exchanges (all 10 active Siebly SDKs)
 
 | Exchange | ID | Siebly SDK | GitHub Repository |
